@@ -46,14 +46,17 @@
 I2C_HandleTypeDef hi2c1;
 OLED_t oled = {0};
 uint32_t counter = 0;
-/* USER CODE BEGIN PV */
 
+UART_HandleTypeDef huart1;
+/* USER CODE BEGIN PV */
+uint8_t rxData;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_I2C1_Init(void);
+static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -87,12 +90,14 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  MX_GPIO_Init();
+  MX_I2C1_Init();
+  MX_USART1_UART_Init();
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
-  MX_GPIO_Init();
-  MX_I2C1_Init();
+
+  /* USER CODE BEGIN 2 */
 
   oled.hi2c = &hi2c1;
   oled.address = 0x78;
@@ -102,8 +107,21 @@ int main(void)
   sprintf(buffer, "Counter: %lu", counter);
   OLED_DrawText(&oled, 0, 10, buffer);
 
-  /* USER CODE BEGIN 2 */
+  /* PA0 LED */
+  GPIO_InitTypeDef GPIO_InitStruct = {0};
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pin = GPIO_PIN_0;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_MEDIUM;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
+
+  // 一收到 1 個 Byte 就觸發中斷
+  HAL_UART_Receive_IT(&huart1, &rxData, 1);
+
   /* USER CODE END 2 */
+
   /* Infinite loop */
 
   while (1)
@@ -180,6 +198,25 @@ static void MX_GPIO_Init(void)
   HAL_NVIC_SetPriority(EXTI15_10_IRQn, 1, 1);
   HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 
+  // 設定藍芽
+  // 設定 PA9 (發送端 TX):
+  GPIO_InitStruct.Mode = GPIO_MODE_AF_PP; // 使用復用推晚輸出
+  GPIO_InitStruct.Pin = GPIO_PIN_9;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;           // 推挽輸出不需要上下拉電阻
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH; // TODO: 之後設定為中速看看。
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  // 設定 PA10 (接收端 RX)
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pin = GPIO_PIN_10;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  GPIO_InitStruct.Pin = GPIO_PIN_10;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
@@ -227,6 +264,60 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
     sprintf(buffer, "Counter: %lu", counter);
     OLED_DrawText(&oled, 0, 10, buffer);
   }
+}
+
+void HAL_UART_RxcpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);
+
+    if (rxData == '1')
+    {
+      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET);
+      HAL_UART_Transmit(huart, (uint8_t *)"LED ON\r\n", 8, 10);
+    }
+    else if (rxData == '0')
+    {
+      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
+      HAL_UART_Transmit(huart, (uint8_t *)"LED OFF\r\n", 9, 10);
+    }
+  }
+
+  // 需要再次開啟監聽
+  HAL_UART_Receive_IT(huart, &rxData, 1);
+}
+
+/**
+ * @brief USART1 Initialization Function
+ * @param None
+ * @retval None
+ */
+static void MX_USART1_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART1_Init 0 */
+
+  /* USER CODE END USART1_Init 0 */
+
+  /* USER CODE BEGIN USART1_Init 1 */
+
+  /* USER CODE END USART1_Init 1 */
+  huart1.Instance = USART1;
+  huart1.Init.BaudRate = 115200;
+  huart1.Init.WordLength = UART_WORDLENGTH_8B;
+  huart1.Init.StopBits = UART_STOPBITS_1;
+  huart1.Init.Parity = UART_PARITY_NONE;
+  huart1.Init.Mode = UART_MODE_TX_RX;
+  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART1_Init 2 */
+
+  /* USER CODE END USART1_Init 2 */
 }
 
 /* USER CODE END 4 */
