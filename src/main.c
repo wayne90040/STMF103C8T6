@@ -117,7 +117,7 @@ int main(void)
 
   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
 
-  // 一收到 1 個 Byte 就觸發中斷
+  // 一收到 2 個 Byte 就觸發中斷
   HAL_UART_Receive_IT(&huart1, &rxData, 1);
 
   /* USER CODE END 2 */
@@ -266,25 +266,28 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
   }
 }
 
-void HAL_UART_RxcpltCallback(UART_HandleTypeDef *huart)
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance == USART1)
   {
+    HAL_UART_Transmit(huart, &rxData, 1, 10);
     HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_0);
 
-    if (rxData == '1')
-    {
-      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET);
-      HAL_UART_Transmit(huart, (uint8_t *)"LED ON\r\n", 8, 10);
-    }
-    else if (rxData == '0')
-    {
-      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
-      HAL_UART_Transmit(huart, (uint8_t *)"LED OFF\r\n", 9, 10);
-    }
+    // if (rxData == 0xFF)
+    // {
+    //   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_SET);
+    //   HAL_UART_Transmit(huart, (uint8_t[]){0xFF, 0xFF}, 2, 10);
+    // }
+    // else if (rxData == 0x00)
+    // {
+    //   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
+    //   HAL_UART_Transmit(huart, (uint8_t[]){0x00, 0x00}, 2, 10);
+    // }
   }
 
   // 需要再次開啟監聽
+  // rxData[0] = 0;
+  // rxData[1] = 0;
   HAL_UART_Receive_IT(huart, &rxData, 1);
 }
 
@@ -304,7 +307,7 @@ static void MX_USART1_UART_Init(void)
 
   /* USER CODE END USART1_Init 1 */
   huart1.Instance = USART1;
-  huart1.Init.BaudRate = 115200;
+  huart1.Init.BaudRate = 9600;
   huart1.Init.WordLength = UART_WORDLENGTH_8B;
   huart1.Init.StopBits = UART_STOPBITS_1;
   huart1.Init.Parity = UART_PARITY_NONE;
